@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ABYSS – INTO THE DEEP | Chips.gg</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-abyss: #020710;
+      --panel-bg: rgba(5, 16, 31, 0.78);
+      --panel-border: rgba(34, 211, 238, 0.22);
+      --cyan-glow: #22d3ee;
+      --electric: #38bdf8;
+      --bio-purple: #a855f7;
+      --warn-red: #ef4444;
+      --amber: #f59e0b;
+      --toxic: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-abyss);
+      color: #e2f1f8;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    #game-root {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #07223a 0%, #030d1a 60%, #01050c 100%);
+    }
+
+    #three-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    #overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 2;
+      touch-action: none;
+    }
+
+    #flash-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 140ms ease-out;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .cyan-glow-text {
+      text-shadow: 0 0 18px rgba(34, 211, 238, 0.55);
+    }
+
+    .sonar-dot {
+      animation: sonarPulseDot 2.2s infinite ease-out;
+    }
+
+    @keyframes sonarPulseDot {
+      0% { transform: scale(0.85); box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7); }
+      70% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); }
+      100% { transform: scale(0.85); box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
+      box-shadow: 0 0 24px rgba(6, 182, 212, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+      box-shadow: 0 0 32px rgba(34, 211, 238, 0.55);
+    }
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .btn-cashout {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+    .btn-cashout:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.1);
+    }
+
+    .zone-pill {
+      transition: all 0.4s ease;
+    }
+
+    /* Custom subtle scrollbar for templates drawer */
+    .thin-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: rgba(2, 7, 16, 0.4);
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(34, 211, 238, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-root">
+    <!-- Three.js Miniature 3D Deep-Sea Trench Canvas -->
+    <canvas id="three-canvas"></canvas>
+
+    <!-- Synchronized 2D Route Drawing, Sonar Markers & Atmospheric Overlay Canvas -->
+    <canvas id="overlay-canvas"></canvas>
+
+    <!-- Screen Flash Overlay for Impacts / Milestones -->
+    <div id="flash-layer"></div>
+
+    <!-- TOP HUD BAR -->
+    <header class="absolute top-0 left-0 right-0 z-20 px-3 sm:px-5 pt-3 flex items-center justify-between gap-2 pointer-events-none">
+      <!-- Left: Chips.gg Badge + ABYSS Title -->
+      <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto">
+        <div class="flex items-center gap-1.5 pr-2 border-r border-cyan-400/20">
+          <span class="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 text-slate-950 font-black text-xs shadow">C</span>
+          <span class="text-[11px] font-bold tracking-wider uppercase text-cyan-200 hidden sm:inline">Chips.gg</span>
+        </div>
+        <div class="leading-tight">
+          <div class="text-xs sm:text-sm font-black tracking-[0.2em] text-white cyan-glow-text">ABYSS</div>
+          <div id="zone-label" class="text-[10px] font-medium text-cyan-300/80">Zone 1 · Sunlit Shelf</div>
+        </div>
+      </div>
+
+      <!-- Center: Telemetry (Multiplier, Depth, Distance) -->
+      <div class="glass-panel rounded-2xl px-3 sm:px-5 py-1.5 sm:py-2 flex items-center gap-3 sm:gap-6 pointer-events-auto">
+        <div class="text-center">
+          <div class="text-[9px] uppercase tracking-widest text-slate-400">Multiplier</div>
+          <div id="hud-multiplier" class="mono text-sm sm:text-lg font-bold text-cyan-300 cyan-glow-text">1.00x</div>
+        </div>
+        <div class="h-6 w-px bg-cyan-400/15"></div>
+        <div class="text-center">
+          <div class="text-[9px] uppercase tracking-widest text-slate-400">Depth</div>
+          <div id="hud-depth" class="mono text-sm sm:text-base font-bold text-sky-200">0m</div>
+        </div>
+        <div class="h-6 w-px bg-cyan-400/15 hidden xs:block sm:block"></div>
+        <div class="text-center hidden sm:block">
+          <div class="text-[9px] uppercase tracking-widest text-slate-400">Distance</div>
+          <div id="hud-distance" class="mono text-sm sm:text-base font-bold text-teal-200">0m</div>
+        </div>
+      </div>
+
+      <!-- Right: Balance, Sonar Indicator & Mute -->
+      <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto">
+        <div class="hidden md:flex items-center gap-1.5 pr-2 border-r border-cyan-400/20" title="Atmospheric Sonar Pulse">
+          <span class="h-2.5 w-2.5 rounded-full bg-cyan-400 sonar-dot"></span>
+          <span class="text-[10px] uppercase tracking-wider text-cyan-300/80">Sonar</span>
+        </div>
+        <div class="text-right leading-tight">
+          <div class="text-[9px] uppercase tracking-widest text-slate-400">Demo Bal</div>
+          <div id="hud-balance" class="mono text-xs sm:text-sm font-bold text-emerald-300">1,000.00</div>
+        </div>
+        <button id="btn-mute" class="ml-1 h-8 w-8 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-cyan-400/25 flex items-center justify-center text-cyan-200 transition" title="Toggle Audio">
+          <svg id="icon-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+          <svg id="icon-sound-off" class="w-4 h-4 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- TOAST / MILESTONE BANNER -->
+    <div id="toast-banner" class="absolute top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0 transition-all duration-300 -translate-y-2">
+      <div class="glass-panel rounded-full px-4 py-1.5 text-xs font-semibold tracking-wider uppercase text-cyan-200 border border-cyan-300/40 flex items-center gap-2">
+        <span class="h-2 w-2 rounded-full bg-cyan-400 animate-ping"></span>
+        <span id="toast-text">Milestone Reached</span>
+      </div>
+    </div>
+
+    <!-- INITIAL OVERLAY (IDLE STATE) -->
+    <section id="start-overlay" class="absolute inset-0 z-20 flex items-center justify-center p-4 pointer-events-none">
+      <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center pointer-events-auto border border-cyan-400/30">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-[11px] font-semibold tracking-widest uppercase text-cyan-300 mb-3">
+          Chips.gg Originals · Arcade Survival
+        </div>
+        <h1 class="text-4xl sm:text-5xl font-black tracking-[0.18em] text-white cyan-glow-text">ABYSS</h1>
+        <div class="text-xs sm:text-sm font-bold tracking-[0.35em] text-cyan-300/90 mt-1">INTO THE DEEP</div>
+        <p class="text-xs sm:text-sm text-slate-300/90 mt-3 leading-relaxed">
+          “Go deeper. Risk everything. Return before it's too late.”<br/>
+          <span class="text-slate-400 text-xs">Explore the unknown. Avoid the darkness. Know when to surface.</span>
+        </p>
+
+        <div class="grid grid-cols-3 gap-2.5 mt-5 text-left">
+          <div class="rounded-2xl bg-slate-950/60 border border-cyan-400/15 p-3">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Balance</div>
+            <div id="start-balance" class="mono text-sm font-bold text-emerald-300 mt-0.5">1,000.00</div>
+          </div>
+          <div class="rounded-2xl bg-slate-950/60 border border-cyan-400/15 p-3">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Start Depth</div>
+            <div class="mono text-sm font-bold text-sky-300 mt-0.5">0m</div>
+          </div>
+          <div class="rounded-2xl bg-slate-950/60 border border-cyan-400/15 p-3">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Bet</div>
+            <div id="start-bet" class="mono text-sm font-bold text-cyan-200 mt-0.5">10.00</div>
+          </div>
+        </div>
+
+        <!-- Risk Selector -->
+        <div class="mt-4">
+          <div class="text-[10px] uppercase tracking-widest text-slate-400 mb-2">Expedition Risk Profile</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-risk="LOW" class="risk-btn rounded-xl py-2 text-xs font-bold border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 transition">LOW RISK</button>
+            <button data-risk="MEDIUM" class="risk-btn rounded-xl py-2 text-xs font-bold border border-amber-400/40 bg-amber-500/15 text-amber-200 transition">MEDIUM</button>
+            <button data-risk="HIGH" class="risk-btn rounded-xl py-2 text-xs font-bold border border-rose-400/40 bg-rose-500/15 text-rose-200 transition">HIGH RISK</button>
+          </div>
+        </div>
+
+        <button id="btn-start" class="btn-primary w-full mt-5 py-3.5 rounded-2xl text-sm font-extrabold tracking-[0.2em] uppercase text-white">
+          Start Expedition
+        </button>
+      </div>
+    </section>
+
+    <!-- END-OF-ROUND MODAL (CASHED_OUT / LOST) -->
+    <section id="end-overlay" class="absolute inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm">
+      <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center border border-cyan-400/30">
+        <div id="end-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-widest uppercase mb-2"></div>
+        <h2 id="end-title" class="text-2xl sm:text-3xl font-black tracking-wider text-white">EXPEDITION SECURED</h2>
+        <p id="end-subtitle" class="text-xs text-slate-300 mt-1">Surfaced safely with your haul.</p>
+
+        <div class="grid grid-cols-2 gap-2.5 mt-4 text-left">
+          <div class="rounded-2xl bg-slate-950/65 border border-white/10 p-3">
+            <div class="text-[10px] uppercase text-slate-400">Distance</div>
+            <div id="end-distance" class="mono text-sm font-bold text-cyan-200">0m</div>
+          </div>
+          <div class="rounded-2xl bg-slate-950/65 border border-white/10 p-3">
+            <div class="text-[10px] uppercase text-slate-400">Max Depth</div>
+            <div id="end-depth" class="mono text-sm font-bold text-sky-200">0m</div>
+          </div>
+          <div class="rounded-2xl bg-slate-950/65 border border-white/10 p-3">
+            <div class="text-[10px] uppercase text-slate-400">Multiplier</div>
+            <div id="end-multiplier" class="mono text-sm font-bold text-amber-300">1.00x</div>
+          </div>
+          <div class="rounded-2xl bg-slate-950/65 border border-white/10 p-3">
+            <div id="end-payout-label" class="text-[10px] uppercase text-slate-400">Payout</div>
+            <div id="end-payout" class="mono text-sm font-bold text-emerald-300">0.00</div>
+          </div>
+        </div>
+
+        <button id="btn-play-again" class="btn-primary w-full mt-5 py-3 rounded-2xl text-sm font-extrabold tracking-[0.18em] uppercase text-white">
+          Play Again
+        </button>
+      </div>
+    </section>
+
+    <!-- TEMPLATES DRAWER -->
+    <div id="templates-drawer" class="absolute bottom-24 left-1/2 -translate-x-1/2 z-25 hidden w-[min(94vw,540px)] glass-panel rounded-2xl p-4 border border-cyan-400/30">
+      <div class="flex items-center justify-between mb-2.5">
+        <div class="text-xs font-bold uppercase tracking-widest text-cyan-200">Saved Route Templates (Max 10)</div>
+        <div class="flex items-center gap-2">
+          <button id="btn-save-template" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[11px] font-semibold text-cyan-100">
+            + Save Current
+          </button>
+          <button id="btn-close-templates" class="px-2 py-1 rounded-lg bg-slate-800/80 text-[11px] text-slate-300">✕</button>
+        </div>
+      </div>
+      <div id="templates-list" class="max-h-44 overflow-y-auto thin-scroll space-y-1.5 text-xs"></div>
+      <div class="text-[10px] text-slate-400 mt-2">Templates never guarantee success; hazards randomize every expedition.</div>
+    </div>
+
+    <!-- BOTTOM CONTROL DOCK -->
+    <footer id="bottom-dock" class="absolute bottom-0 left-0 right-0 z-20 px-2.5 sm:px-5 pb-3 pointer-events-none">
+      <div class="max-w-5xl mx-auto glass-panel rounded-2xl px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 pointer-events-auto">
+        <!-- Bet Controls -->
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">Bet</span>
+          <button id="btn-bet-half" class="px-2 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-cyan-400/20 text-[11px] font-bold text-cyan-200">½</button>
+          <input id="input-bet" type="number" min="1" step="1" value="10" class="mono w-16 sm:w-20 px-2 py-1.5 rounded-lg bg-slate-950/90 border border-cyan-400/30 text-xs font-bold text-white text-center focus:outline-none focus:border-cyan-300" />
+          <button id="btn-bet-double" class="px-2 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-cyan-400/20 text-[11px] font-bold text-cyan-200">2×</button>
+        </div>
+
+        <!-- Mode Tabs -->
+        <div class="flex items-center bg-slate-950/75 p-1 rounded-xl border border-cyan-400/20">
+          <button data-mode="LIVE" class="mode-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/25 text-cyan-200 transition">LIVE DRAW</button>
+          <button data-mode="PREVIEW" class="mode-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-cyan-200 transition">PREVIEW</button>
+          <button id="btn-open-templates" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-cyan-200 transition">TEMPLATES</button>
+        </div>
+
+        <!-- Route Actions + Payout + Cashout -->
+        <div class="flex items-center gap-2">
+          <button id="btn-confirm-route" class="hidden px-3 py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/50 text-[11px] font-extrabold uppercase tracking-wider text-sky-100">
+            Launch Route
+          </button>
+          <button id="btn-clear-route" class="px-2.5 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/10 text-[11px] font-semibold text-slate-300">
+            Clear
+          </button>
+
+          <div class="hidden sm:block text-right px-1">
+            <div class="text-[9px] uppercase text-slate-400">Est. Payout</div>
+            <div id="hud-payout" class="mono text-xs font-bold text-emerald-300">10.00</div>
+          </div>
+
+          <button id="btn-cashout" disabled class="btn-cashout px-4 py-2 rounded-xl text-xs font-extrabold tracking-wider uppercase text-white disabled:opacity-35 disabled:cursor-not-allowed">
+            Cash Out
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    /**
+     * ABYSS – INTO THE DEEP
+     * Single-file HTML5 Arcade Casino Game for Chips.gg
+     * Architecture:
+     *  - Procedural Web Audio API soundscape (AudioEngine)
+     *  - Server-authoritative style RNG & Risk Config (GameConfig)
+     *  - State machine: IDLE -> DRAWING -> PREVIEW -> ACTIVE -> CASHED_OUT | LOST
+     *  - Three.js miniature 3D isometric deep-sea trench world (AbyssWorld3D)
+     *  - Synchronized 2D overlay canvas for continuous route drawing, sonar markers & HUD fx
+     *  - LocalStorage route templates (up to 10)
+     */
+
+    // =========================================================================
+    // 1. AUDIO ENGINE (Web Audio API Procedural Soundscape)
+    // =========================================================================
+    class AudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.ambientGain = null;
+        this.engineOsc = null;
+        this.engineGain = null;
+        this.initialized = false;
+      }
+
+      init() {
+        if (this.initialized) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+
+          // Deep ambient hum
+          this.ambientGain = this.ctx.createGain();
+          this.ambientGain.gain.value = this.muted ? 0 : 0.05;
+          this.ambientGain.connect(this.ctx.destination);
+
+          const osc1 = this.ctx.createOscillator();
+          osc1.type = 'sine';
+          osc1.frequency.value = 46;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 110;
+          osc1.connect(filter);
+          filter.connect(this.ambientGain);
+          osc1.start();
+
+          // Submarine engine hum
+          this.engineGain = this.ctx.createGain();
+          this.engineGain.gain.value = 0;
+          this.engineGain.connect(this.ctx.destination);
+
+          this.engineOsc = this.ctx.createOscillator();
+          this.engineOsc.type = 'triangle';
+          this.engineOsc.frequency.value = 68;
+          const engFilter = this.ctx.createBiquadFilter();
+          engFilter.type = 'lowpass';
+          engFilter.frequency.value = 180;
+          this.engineOsc.connect(engFilter);
+          engFilter.connect(this.engineGain);
+          this.engineOsc.start();
+
+          this.initialized = true;
+        } catch (_) {}
+      }
+
+      setMuted(mute) {
+        this.muted = mute;
+        if (this.ambientGain && this.ctx) {
+          this.ambientGain.gain.setTargetAtTime(mute ? 0 : 0.05, this.ctx.currentTime, 0.08);
+        }
+        if (this.engineGain && mute && this.ctx) {
+          this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+        }
+      }
+
+      setEngineThrust(active, speedRatio = 0.5) {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const targetGain = active ? 0.02 + speedRatio * 0.035 : 0.005;
+        const targetFreq = 62 + speedRatio * 48;
+        this.engineGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.15);
+        this.engineOsc.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.15);
+      }
+
+      playSonar() {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1180, now);
+        osc.frequency.exponentialRampToValueAtTime(640, now + 1.1);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.06, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.35);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.4);
+      }
+
+      playMilestone() {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.08);
+          gain.gain.setValueAtTime(0.045, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.36);
+        });
+      }
+
+      playCashout() {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        [440, 554.37, 659.25, 880].forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.09);
+          gain.gain.setValueAtTime(0.07, now + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.55);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.09);
+          osc.stop(now + i * 0.09 + 0.56);
+        });
+      }
+
+      playCollision() {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        // Low boom
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(125, now);
+        osc.frequency.exponentialRampToValueAtTime(24, now + 0.75);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.82);
+      }
+
+      playClick() {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(720, now);
+        gain.gain.setValueAtTime(0.03, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      }
+    }
+
+    // =========================================================================
+    // 2. GAME CONFIG, ZONES & RISK PROFILES
+    // =========================================================================
+    const RISK_CONFIGS = {
+      LOW: {
+        label: 'LOW RISK',
+        hazardCount: 28,
+        rockCount: 16,
+        creatureSpeed: 0.75,
+        multRate: 0.0032,
+        corridorScale: 1.25
+      },
+      MEDIUM: {
+        label: 'MEDIUM',
+        hazardCount: 46,
+        rockCount: 24,
+        creatureSpeed: 1.05,
+        multRate: 0.0052,
+        corridorScale: 1.0
+      },
+      HIGH: {
+        label: 'HIGH RISK',
+        hazardCount: 70,
+        rockCount: 34,
+        creatureSpeed: 1.4,
+        multRate: 0.0082,
+        corridorScale: 0.82
+      }
+    };
+
+    const ZONES = [
+      { minDepth: 0,   name: 'Zone 1 · Sunlit Shelf',  fog: 0x0a3d5c, bg: 0x072b45, ambient: 0x38bdf8, lightShaft: 0.16 },
+      { minDepth: 120, name: 'Zone 2 · Blue Twilight',  fog: 0x06253d, bg: 0x04192b, ambient: 0x22d3ee, lightShaft: 0.10 },
+      { minDepth: 260, name: 'Zone 3 · Midnight Zone',  fog: 0x041226, bg: 0x020b18, ambient: 0x6366f1, lightShaft: 0.05 },
+      { minDepth: 450, name: 'Zone 4 · Abyssal Plains', fog: 0x030917, bg: 0x020610, ambient: 0x7c3aed, lightShaft: 0.025 },
+      { minDepth: 700, name: 'Zone 5 · Hadal Trench',   fog: 0x02040a, bg: 0x010206, ambient: 0x0ea5e9, lightShaft: 0.01 }
+    ];
+
+    function getZoneForDepth(depth) {
+      let current = ZONES[0];
+      for (const z of ZONES) {
+        if (depth >= z.minDepth) current = z;
+      }
+      return current;
+    }
+
+    // Seeded PRNG for modular server-authoritative style round generation
+    function createRng(seed) {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+
+    // =========================================================================
+    // 3. THREE.JS MINIATURE 3D DEEP-SEA TRENCH WORLD
+    // =========================================================================
+    class AbyssWorld3D {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.scene = new THREE.Scene();
+        this.scene.fog = new THREE.FogExp2(0x072b45, 0.016);
+
+        this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 260);
+        this.camera.position.set(0, 34, 34);
+        this.camera.lookAt(0, 0, 0);
+
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.15;
+
+        this.bounds = { halfX: 28, minZ: -170, maxZ: 24 };
+        this.dynamicGroup = new THREE.Group();
+        this.scene.add(this.dynamicGroup);
+
+        this.rocks = [];
+        this.hazards = [];
+        this.marineLife = [];
+        this.sonarWaves = [];
+        this.bubbles = [];
+        this.lightShafts = [];
+        this.tremorOffset = new THREE.Vector3();
+
+        this.setupLights();
+        this.setupTrenchFloor();
+        this.setupSubmarine();
+        this.setupParticles();
+        this.setupLightShafts();
+        this.resize();
+      }
+
+      setupLights() {
+        this.ambientLight = new THREE.AmbientLight(0x38bdf8, 0.75);
+        this.scene.add(this.ambientLight);
+
+        this.dirLight = new THREE.DirectionalLight(0x7dd3fc, 1.1);
+        this.dirLight.position.set(18, 45, 22);
+        this.scene.add(this.dirLight);
+
+        this.bioLight = new THREE.PointLight(0xa855f7, 1.4, 48);
+        this.bioLight.position.set(0, 4, -40);
+        this.scene.add(this.bioLight);
+      }
+
+      setupTrenchFloor() {
+        const geo = new THREE.PlaneGeometry(140, 260, 48, 84);
+        geo.rotateX(-Math.PI / 2);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const wall = Math.pow(Math.max(0, (Math.abs(x) - 26) / 28), 1.8) * 16;
+          const ridge = Math.sin(x * 0.22) * Math.cos(z * 0.12) * 2.2;
+          pos.setY(i, -6.5 + wall + ridge);
+        }
+        geo.computeVertexNormals();
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x061c2e,
+          roughness: 0.9,
+          metalness: 0.1,
+          flatShading: true
+        });
+        this.floor = new THREE.Mesh(geo, mat);
+        this.floor.position.z = -70;
+        this.scene.add(this.floor);
+      }
+
+      setupSubmarine() {
+        this.subGroup = new THREE.Group();
+        this.subGroup.position.set(0, 0, 12);
+
+        // Rounded metallic hull
+        const hullGeo = new THREE.SphereGeometry(1.35, 20, 16);
+        hullGeo.scale(0.95, 0.72, 1.75);
+        const hullMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          metalness: 0.72,
+          roughness: 0.28
+        });
+        const hull = new THREE.Mesh(hullGeo, hullMat);
+        this.subGroup.add(hull);
+
+        // Electric cyan trim stripe
+        const stripeGeo = new THREE.TorusGeometry(1.12, 0.08, 10, 24);
+        stripeGeo.rotateY(Math.PI / 2);
+        const stripeMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+        const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+        this.subGroup.add(stripe);
+
+        // Front observation dome
+        const domeGeo = new THREE.SphereGeometry(0.72, 16, 14);
+        const domeMat = new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.55,
+          roughness: 0.1,
+          metalness: 0.2,
+          transparent: true,
+          opacity: 0.85
+        });
+        const dome = new THREE.Mesh(domeGeo, domeMat);
+        dome.position.set(0, 0.05, -1.75);
+        this.subGroup.add(dome);
+
+        // Conning tower
+        const towerGeo = new THREE.CylinderGeometry(0.45, 0.6, 0.9, 12);
+        const tower = new THREE.Mesh(towerGeo, hullMat);
+        tower.position.set(0, 0.95, 0.1);
+        this.subGroup.add(tower);
+
+        // Propeller
+        const propGeo = new THREE.BoxGeometry(1.3, 0.24, 0.12);
+        const propMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.8, roughness: 0.2 });
+        this.propeller = new THREE.Mesh(propGeo, propMat);
+        this.propeller.position.set(0, 0, 2.45);
+        this.subGroup.add(this.propeller);
+
+        // Headlight SpotLight illuminating trench ahead
+        this.headlight = new THREE.SpotLight(0xbae6fd, 3.8, 42, Math.PI / 5.2, 0.55, 1.2);
+        this.headlight.position.set(0, 0.1, -1.9);
+        this.headlightTarget = new THREE.Object3D();
+        this.headlightTarget.position.set(0, -1.5, -18);
+        this.subGroup.add(this.headlight);
+        this.subGroup.add(this.headlightTarget);
+        this.headlight.target = this.headlightTarget;
+
+        // Subtle engine glow
+        this.engineGlow = new THREE.PointLight(0x22d3ee, 1.8, 9);
+        this.engineGlow.position.set(0, 0, 2.7);
+        this.subGroup.add(this.engineGlow);
+
+        this.scene.add(this.subGroup);
+      }
+
+      setupParticles() {
+        const count = 650;
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          positions[i * 3] = (Math.random() - 0.5) * 90;
+          positions[i * 3 + 1] = -6 + Math.random() * 26;
+          positions[i * 3 + 2] = 35 - Math.random() * 210;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+          color: 0x7dd3fc,
+          size: 0.32,
+          transparent: true,
+          opacity: 0.55
+        });
+        this.particles = new THREE.Points(geo, mat);
+        this.scene.add(this.particles);
+      }
+
+      setupLightShafts() {
+        const shaftGeo = new THREE.PlaneGeometry(7, 46);
+        for (let i = 0; i < 6; i++) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.05,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          });
+          const shaft = new THREE.Mesh(shaftGeo, mat);
+          shaft.position.set((i - 2.5) * 14, 10, -i * 22);
+          shaft.rotation.z = -0.22;
+          shaft.rotation.y = 0.25;
+          this.scene.add(shaft);
+          this.lightShafts.push(shaft);
+        }
+      }
+
+      clearDynamic() {
+        while (this.dynamicGroup.children.length > 0) {
+          const child = this.dynamicGroup.children[0];
+          this.dynamicGroup.remove(child);
+        }
+        this.rocks = [];
+        this.hazards = [];
+        this.marineLife = [];
+        this.sonarWaves.forEach(w => this.scene.remove(w.mesh));
+        this.sonarWaves = [];
+        this.bubbles.forEach(b => this.scene.remove(b.mesh));
+        this.bubbles = [];
+      }
+
+      generateRoundWorld(seed, riskKey) {
+        this.clearDynamic();
+        const rng = createRng(seed);
+        const cfg = RISK_CONFIGS[riskKey] || RISK_CONFIGS.MEDIUM;
+
+        // 1. Jagged Rock Formations (Path-blocking obstacles)
+        const rockMat = new THREE.MeshStandardMaterial({
+          color: 0x0f1f30,
+          roughness: 0.92,
+          metalness: 0.12,
+          flatShading: true
+        });
+        for (let i = 0; i < cfg.rockCount; i++) {
+          const radius = (1.9 + rng() * 3.2) * cfg.corridorScale;
+          const x = (rng() - 0.5) * (this.bounds.halfX * 1.75);
+          const z = 2 - rng() * 162;
+          // Keep starting safe zone clear
+          if (Math.hypot(x, z - 12) < 9) continue;
+
+          const geo = new THREE.DodecahedronGeometry(radius, 0);
+          const mesh = new THREE.Mesh(geo, rockMat);
+          mesh.position.set(x, -2.5 + rng() * 2.2, z);
+          mesh.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+          this.dynamicGroup.add(mesh);
+          this.rocks.push({ x, z, radius: radius * 0.92, mesh });
+        }
+
+        // 2. Hazards (Mines, Anglerfish, Electric Jellyfish, Debris, Deep Creatures)
+        const types = ['MINE', 'JELLY', 'DEBRIS', 'ANGLER', 'LEVIATHAN'];
+        for (let i = 0; i < cfg.hazardCount; i++) {
+          const z = -2 - rng() * 165;
+          const depthFactor = Math.min(1, Math.abs(z) / 160);
+          const x = (rng() - 0.5) * (this.bounds.halfX * 1.8);
+          if (Math.hypot(x, z - 12) < 10) continue;
+
+          let type = types[Math.floor(rng() * (depthFactor > 0.45 ? 5 : 3))];
+          let mesh, radius = 1.3;
+
+          if (type === 'MINE') {
+            const g = new THREE.SphereGeometry(1.05, 12, 10);
+            const m = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.85, roughness: 0.3 });
+            mesh = new THREE.Mesh(g, m);
+            const led = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+            led.position.set(0, 0.95, 0);
+            mesh.add(led);
+            radius = 1.25;
+          } else if (type === 'JELLY') {
+            const g = new THREE.ConeGeometry(1.15, 1.5, 12, 1, true);
+            const m = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+            mesh = new THREE.Mesh(g, m);
+            radius = 1.35;
+          } else if (type === 'DEBRIS') {
+            const g = new THREE.BoxGeometry(1.8, 0.8, 1.1);
+            const m = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8, metalness: 0.4 });
+            mesh = new THREE.Mesh(g, m);
+            radius = 1.3;
+          } else if (type === 'ANGLER') {
+            const g = new THREE.ConeGeometry(1.2, 2.5, 8);
+            g.rotateX(-Math.PI / 2);
+            const m = new THREE.MeshStandardMaterial({ color: 0x111827, emissive: 0x312e81, emissiveIntensity: 0.4 });
+            mesh = new THREE.Mesh(g, m);
+            const lure = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+            lure.position.set(0, 0.7, -1.3);
+            mesh.add(lure);
+            radius = 1.45;
+          } else {
+            const g = new THREE.TorusKnotGeometry(1.3, 0.35, 48, 8);
+            const m = new THREE.MeshStandardMaterial({ color: 0x090d16, emissive: 0x4c1d95, emissiveIntensity: 0.55 });
+            mesh = new THREE.Mesh(g, m);
+            radius = 1.85;
+          }
+
+          mesh.position.set(x, 0, z);
+          this.dynamicGroup.add(mesh);
+          this.hazards.push({
+            type,
+            x,
+            z,
+            baseX: x,
+            radius,
+            speed: (0.4 + rng() * 1.1) * cfg.creatureSpeed,
+            phase: rng() * Math.PI * 2,
+            driftRange: (type === 'ANGLER' || type === 'JELLY') ? 3.5 + rng() * 5 : 1.5,
+            mesh
+          });
+        }
+
+        // 3. Ambient Marine Life (Schools, Manta Rays, Coral, Vents)
+        for (let i = 0; i < 42; i++) {
+          const isRay = i % 5 === 0;
+          const geo = isRay ? new THREE.ConeGeometry(1.6, 0.35, 4) : new THREE.ConeGeometry(0.32, 1.1, 6);
+          if (isRay) geo.rotateX(Math.PI / 2);
+          else geo.rotateX(-Math.PI / 2);
+          const mat = new THREE.MeshBasicMaterial({
+            color: isRay ? 0x2dd4bf : 0x7dd3fc,
+            transparent: true,
+            opacity: isRay ? 0.65 : 0.75
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          const x = (rng() - 0.5) * 58;
+          const z = 18 - rng() * 175;
+          const y = -1 + rng() * 6;
+          mesh.position.set(x, y, z);
+          this.dynamicGroup.add(mesh);
+          this.marineLife.push({
+            x, y, z,
+            speed: (isRay ? 2.6 : 4.2) * (0.7 + rng() * 0.7),
+            dir: rng() > 0.5 ? 1 : -1,
+            phase: rng() * Math.PI * 2,
+            mesh
+          });
+        }
+      }
+
+      spawnSonarWave() {
+        const geo = new THREE.RingGeometry(0.8, 1.35, 48);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.75,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(this.subGroup.position);
+        mesh.position.y = 0.2;
+        this.scene.add(mesh);
+        this.sonarWaves.push({ mesh, age: 0, maxAge: 2.2 });
+      }
+
+      spawnBubble(pos, spread = 0.5) {
+        if (this.bubbles.length > 90) return;
+        const geo = new THREE.SphereGeometry(0.14 + Math.random() * 0.16, 6, 6);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.65 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(
+          pos.x + (Math.random() - 0.5) * spread,
+          pos.y + (Math.random() - 0.5) * 0.3,
+          pos.z + (Math.random() - 0.5) * spread
+        );
+        this.scene.add(mesh);
+        this.bubbles.push({ mesh, vy: 2.2 + Math.random() * 2.5, life: 1.4 });
+      }
+
+      triggerTremor(intensity = 0.45) {
+        this.tremorOffset.set(
+          (Math.random() - 0.5) * intensity,
+          (Math.random() - 0.5) * intensity * 0.4,
+          (Math.random() - 0.5) * intensity
+        );
+      }
+
+      update(dt, elapsed, depth, subState, isMoving) {
+        // Gradual zone lighting transition
+        const zone = getZoneForDepth(depth);
+        const targetFog = new THREE.Color(zone.fog);
+        const targetAmb = new THREE.Color(zone.ambient);
+        this.scene.fog.color.lerp(targetFog, dt * 1.6);
+        this.ambientLight.color.lerp(targetAmb, dt * 1.6);
+        this.ambientLight.intensity = THREE.MathUtils.lerp(this.ambientLight.intensity, Math.max(0.18, 0.85 - depth / 1100), dt * 1.5);
+        this.headlight.intensity = THREE.MathUtils.lerp(this.headlight.intensity, 3.6 + Math.min(3.5, depth / 240), dt * 2);
+
+        // Propeller spin & idle float
+        this.propeller.rotation.z += dt * (isMoving ? 28 : 7);
+        if (!isMoving && subState !== 'LOST') {
+          this.subGroup.position.y = Math.sin(elapsed * 2.1) * 0.25;
+        }
+
+        // Emit propulsion bubbles
+        if (Math.random() < (isMoving ? 0.55 : 0.12)) {
+          const back = new THREE.Vector3(0, 0, 2.3).applyEuler(this.subGroup.rotation).add(this.subGroup.position);
+          this.spawnBubble(back, 0.35);
+        }
+
+        // Animate hazards
+        for (const h of this.hazards) {
+          h.phase += dt * h.speed;
+          if (h.type === 'ANGLER' || h.type === 'JELLY') {
+            h.x = h.baseX + Math.sin(h.phase) * h.driftRange;
+            h.mesh.position.x = h.x;
+          }
+          if (h.type === 'JELLY') {
+            h.mesh.position.y = Math.sin(h.phase * 1.7) * 0.6;
+            h.mesh.scale.setScalar(0.92 + Math.sin(h.phase * 3) * 0.12);
+          } else if (h.type === 'MINE') {
+            h.mesh.rotation.y += dt * 0.7;
+          } else if (h.type === 'DEBRIS') {
+            h.mesh.rotation.z += dt * 0.25;
+          } else if (h.type === 'LEVIATHAN') {
+            h.mesh.rotation.y += dt * 0.4;
+            h.mesh.rotation.x += dt * 0.2;
+          }
+        }
+
+        // Animate marine life
+        for (const m of this.marineLife) {
+          m.x += m.dir * m.speed * dt;
+          if (m.x > 34) m.x = -34;
+          if (m.x < -34) m.x = 34;
+          m.mesh.position.x = m.x;
+          m.mesh.position.y = m.y + Math.sin(elapsed * 2 + m.phase) * 0.35;
+          m.mesh.rotation.y = m.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+        }
+
+        // Animate sonar waves
+        for (let i = this.sonarWaves.length - 1; i >= 0; i--) {
+          const w = this.sonarWaves[i];
+          w.age += dt;
+          const p = w.age / w.maxAge;
+          const s = 1 + p * 34;
+          w.mesh.scale.set(s, 1, s);
+          w.mesh.material.opacity = (1 - p) * 0.65;
+          if (w.age >= w.maxAge) {
+            this.scene.remove(w.mesh);
+            w.mesh.geometry.dispose();
+            w.mesh.material.dispose();
+            this.sonarWaves.splice(i, 1);
+          }
+        }
+
+        // Animate bubbles
+        for (let i = this.bubbles.length - 1; i >= 0; i--) {
+          const b = this.bubbles[i];
+          b.life -= dt;
+          b.mesh.position.y += b.vy * dt;
+          b.mesh.material.opacity = Math.max(0, b.life * 0.45);
+          if (b.life <= 0) {
+            this.scene.remove(b.mesh);
+            b.mesh.geometry.dispose();
+            b.mesh.material.dispose();
+            this.bubbles.splice(i, 1);
+          }
+        }
+
+        // Light shafts drift
+        for (const shaft of this.lightShafts) {
+          shaft.material.opacity = zone.lightShaft * (0.75 + Math.sin(elapsed * 0.7 + shaft.position.x) * 0.25);
+        }
+
+        // Particles gentle drift
+        this.particles.position.y = Math.sin(elapsed * 0.4) * 0.6;
+
+        // Tremor decay
+        this.tremorOffset.multiplyScalar(0.86);
+
+        // Camera smooth tracking
+        const targetCamX = this.subGroup.position.x * 0.55;
+        const targetCamZ = this.subGroup.position.z + 23;
+        const targetCamY = 23 + Math.min(8, depth / 180);
+        this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, dt * 3.5) + this.tremorOffset.x;
+        this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, targetCamY, dt * 2.5) + this.tremorOffset.y;
+        this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, dt * 3.5) + this.tremorOffset.z;
+        this.camera.lookAt(this.subGroup.position.x * 0.4, -0.5, this.subGroup.position.z - 9);
+
+        this.renderer.render(this.scene, this.camera);
+      }
+
+      worldToScreen(vec3) {
+        const v = vec3.clone().project(this.camera);
+        return {
+          x: (v.x * 0.5 + 0.5) * this.canvas.clientWidth,
+          y: (-v.y * 0.5 + 0.5) * this.canvas.clientHeight
+        };
+      }
+
+      screenToWorldPlane(clientX, clientY) {
+        const rect = this.canvas.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+          ((clientX - rect.left) / rect.width) * 2 - 1,
+          -((clientY - rect.top) / rect.height) * 2 + 1
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(ndc, this.camera);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const hit = new THREE.Vector3();
+        raycaster.ray.intersectPlane(plane, hit);
+        return hit;
+      }
+
+      resize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h);
+      }
+    }
+
+    // =========================================================================
+    // 4. MAIN GAME CONTROLLER & STATE MACHINE
+    // =========================================================================
+    class AbyssGame {
+      constructor() {
+        this.audio = new AudioEngine();
+        this.threeCanvas = document.getElementById('three-canvas');
+        this.overlayCanvas = document.getElementById('overlay-canvas');
+        this.ctx = this.overlayCanvas.getContext('2d');
+        this.world = new AbyssWorld3D(this.threeCanvas);
+
+        // State machine: IDLE | DRAWING | PREVIEW | ACTIVE | CASHED_OUT | LOST
+        this.state = 'IDLE';
+        this.mode = 'LIVE'; // LIVE | PREVIEW
+        this.risk = 'MEDIUM';
+
+        this.balance = 1000.00;
+        this.bet = 10.00;
+        this.multiplier = 1.00;
+        this.distance = 0;
+        this.depth = 0;
+        this.maxDepth = 0;
+        this.milestoneStep = 100;
+
+        this.route = []; // Array of THREE.Vector3
+        this.routeIndex = 0;
+        this.subVel = new THREE.Vector3();
+        this.roundSeed = Date.now();
+        this.sonarTimer = 0;
+        this.elapsed = 0;
+        this.lastFrame = performance.now();
+
+        this.templates = this.loadTemplates();
+        this.bindUI();
+        this.bindInput();
+        this.startNewRoundWorld(true);
+        this.resize();
+        this.loop(performance.now());
+      }
+
+      loadTemplates() {
+        try {
+          const raw = localStorage.getItem('abyss_chips_templates_v1');
+          return raw ? JSON.parse(raw) : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      saveTemplates() {
+        try {
+          localStorage.setItem('abyss_chips_templates_v1', JSON.stringify(this.templates.slice(0, 10)));
+        } catch (_) {}
+      }
+
+      setState(next) {
+        this.state = next;
+        const confirmBtn = document.getElementById('btn-confirm-route');
+        const cashoutBtn = document.getElementById('btn-cashout');
+        const startOverlay = document.getElementById('start-overlay');
+        const endOverlay = document.getElementById('end-overlay');
+
+        startOverlay.classList.toggle('hidden', next !== 'IDLE');
+        endOverlay.classList.toggle('flex', next === 'CASHED_OUT' || next === 'LOST');
+        endOverlay.classList.toggle('hidden', next !== 'CASHED_OUT' && next !== 'LOST');
+
+        confirmBtn.classList.toggle('hidden', !(next === 'PREVIEW' && this.route.length > 2));
+        cashoutBtn.disabled = !(next === 'ACTIVE' || next === 'DRAWING' || next === 'PREVIEW');
+      }
+
+      startNewRoundWorld(keepIdle = false) {
+        this.roundSeed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+        this.world.generateRoundWorld(this.roundSeed, this.risk);
+        this.world.subGroup.position.set(0, 0, 12);
+        this.world.subGroup.rotation.set(0, 0, 0);
+        this.route = [];
+        this.routeIndex = 0;
+        this.multiplier = 1.00;
+        this.distance = 0;
+        this.depth = 0;
+        this.maxDepth = 0;
+        this.milestoneStep = 100;
+        this.sonarTimer = 1.2;
+        this.audio.setEngineThrust(false, 0);
+        this.updateHUD();
+        if (!keepIdle) this.setState('DRAWING');
+      }
+
+      beginExpedition() {
+        this.audio.init();
+        this.audio.playClick();
+        const betInput = parseFloat(document.getElementById('input-bet').value);
+        this.bet = Math.max(1, Math.min(this.balance, isNaN(betInput) ? 10 : betInput));
+        if (this.balance < this.bet) {
+          this.showToast('Insufficient demo balance');
+          return;
+        }
+        this.balance -= this.bet;
+        this.startNewRoundWorld(false);
+        this.world.spawnSonarWave();
+        this.audio.playSonar();
+        this.showToast('Draw a navigation route through the trench');
+      }
+
+      isPointValid(pt) {
+        if (!pt) return false;
+        if (Math.abs(pt.x) > this.world.bounds.halfX) return false;
+        if (pt.z > 22 || pt.z < -168) return false;
+        for (const r of this.world.rocks) {
+          if (Math.hypot(pt.x - r.x, pt.z - r.z) < r.radius + 1.15) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      bindInput() {
+        let drawing = false;
+
+        const onDown = (e) => {
+          if (this.state === 'IDLE' || this.state === 'CASHED_OUT' || this.state === 'LOST') return;
+          this.audio.init();
+          const pt = e.touches ? e.touches[0] : e;
+          const hit = this.world.screenToWorldPlane(pt.clientX, pt.clientY);
+          if (!this.isPointValid(hit)) return;
+
+          drawing = true;
+          this.setState('DRAWING');
+          this.route = [this.world.subGroup.position.clone(), hit];
+          this.routeIndex = 1;
+        };
+
+        const onMove = (e) => {
+          if (!drawing) return;
+          const pt = e.touches ? e.touches[0] : e;
+          const hit = this.world.screenToWorldPlane(pt.clientX, pt.clientY);
+          if (!this.isPointValid(hit)) return;
+
+          const last = this.route[this.route.length - 1];
+          if (!last || hit.distanceTo(last) > 1.35) {
+            this.route.push(hit);
+          }
+        };
+
+        const onUp = () => {
+          if (!drawing) return;
+          drawing = false;
+          if (this.route.length < 3) return;
+
+          if (this.mode === 'PREVIEW') {
+            this.setState('PREVIEW');
+            this.showToast('Preview locked — press Launch Route to commit');
+          } else {
+            this.setState('ACTIVE');
+            this.audio.setEngineThrust(true, 0.7);
+          }
+        };
+
+        this.overlayCanvas.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+
+        this.overlayCanvas.addEventListener('touchstart', (e) => { e.preventDefault(); onDown(e); }, { passive: false });
+        window.addEventListener('touchmove', (e) => { if (drawing) e.preventDefault(); onMove(e); }, { passive: false });
+        window.addEventListener('touchend', onUp);
+      }
+
+      bindUI() {
+        document.querySelectorAll('.risk-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.audio.init();
+            this.audio.playClick();
+            this.risk = btn.dataset.risk;
+            document.querySelectorAll('.risk-btn').forEach(b => b.classList.remove('ring-2', 'ring-cyan-300'));
+            btn.classList.add('ring-2', 'ring-cyan-300');
+          });
+        });
+        document.querySelector('.risk-btn[data-risk="MEDIUM"]').classList.add('ring-2', 'ring-cyan-300');
+
+        document.getElementById('btn-start').addEventListener('click', () => this.beginExpedition());
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.audio.init();
+            this.audio.playClick();
+            this.mode = btn.dataset.mode;
+            document.querySelectorAll('.mode-btn').forEach(b => {
+              b.className = 'mode-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition ' +
+                (b.dataset.mode === this.mode ? 'bg-cyan-500/25 text-cyan-200' : 'text-slate-400 hover:text-cyan-200');
+            });
+          });
+        });
+
+        document.getElementById('btn-confirm-route').addEventListener('click', () => {
+          this.audio.playClick();
+          this.setState('ACTIVE');
+          this.audio.setEngineThrust(true, 0.8);
+        });
+
+        document.getElementById('btn-clear-route').addEventListener('click', () => {
+          this.audio.playClick();
+          this.route = [];
+          this.routeIndex = 0;
+          if (this.state === 'PREVIEW' || this.state === 'DRAWING') this.setState('DRAWING');
+        });
+
+        document.getElementById('btn-cashout').addEventListener('click', () => this.cashOut());
+        document.getElementById('btn-play-again').addEventListener('click', () => {
+          this.audio.playClick();
+          this.startNewRoundWorld(true);
+          this.setState('IDLE');
+        });
+
+        document.getElementById('btn-bet-half').addEventListener('click', () => {
+          const inp = document.getElementById('input-bet');
+          inp.value = Math.max(1, (parseFloat(inp.value || 10) / 2)).toFixed(0);
+          this.updateHUD();
+        });
+        document.getElementById('btn-bet-double').addEventListener('click', () => {
+          const inp = document.getElementById('input-bet');
+          inp.value = Math.min(this.balance, (parseFloat(inp.value || 10) * 2)).toFixed(0);
+          this.updateHUD();
+        });
+        document.getElementById('input-bet').addEventListener('input', () => this.updateHUD());
+
+        document.getElementById('btn-mute').addEventListener('click', () => {
+          this.audio.init();
+          const next = !this.audio.muted;
+          this.audio.setMuted(next);
+          document.getElementById('icon-sound-on').classList.toggle('hidden', next);
+          document.getElementById('icon-sound-off').classList.toggle('hidden', !next);
+        });
+
+        // Templates drawer
+        const drawer = document.getElementById('templates-drawer');
+        document.getElementById('btn-open-templates').addEventListener('click', () => {
+          drawer.classList.toggle('hidden');
+          this.renderTemplates();
+        });
+        document.getElementById('btn-close-templates').addEventListener('click', () => drawer.classList.add('hidden'));
+        document.getElementById('btn-save-template').addEventListener('click', () => {
+          if (this.route.length < 3) return this.showToast('Draw a route first');
+          if (this.templates.length >= 10) return this.showToast('Max 10 templates reached');
+          const pts = this.route.map(v => ({
+            x: Number((v.x - this.world.subGroup.position.x).toFixed(2)),
+            z: Number((v.z - this.world.subGroup.position.z).toFixed(2))
+          }));
+          this.templates.unshift({
+            id: Date.now(),
+            name: `Route #${this.templates.length + 1}`,
+            points: pts
+          });
+          this.saveTemplates();
+          this.renderTemplates();
+          this.showToast('Route template saved');
+        });
+
+        window.addEventListener('resize', () => this.resize());
+      }
+
+      renderTemplates() {
+        const list = document.getElementById('templates-list');
+        if (!this.templates.length) {
+          list.innerHTML = '<div class="text-slate-400 py-3 text-center">No saved routes yet.</div>';
+          return;
+        }
+        list.innerHTML = this.templates.map((t, idx) => `
+          <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-cyan-400/15 px-3 py-2">
+            <span class="font-semibold text-cyan-100 truncate">${t.name} <span class="text-slate-500">(${t.points.length} pts)</span></span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-load="${idx}" class="px-2 py-1 rounded bg-cyan-500/20 text-cyan-200 text-[10px] font-bold">Load</button>
+              <button data-del="${idx}" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">✕</button>
+            </div>
+          </div>
+        `).join('');
+
+        list.querySelectorAll('[data-load]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const tpl = this.templates[Number(btn.dataset.load)];
+            if (!tpl) return;
+            const origin = this.world.subGroup.position;
+            this.route = tpl.points
+              .map(p => new THREE.Vector3(origin.x + p.x, 0, origin.z + p.z))
+              .filter(v => this.isPointValid(v));
+            this.routeIndex = 0;
+            this.setState(this.mode === 'PREVIEW' ? 'PREVIEW' : 'ACTIVE');
+            document.getElementById('templates-drawer').classList.add('hidden');
+            this.showToast(`Loaded ${tpl.name}`);
+          });
+        });
+
+        list.querySelectorAll('[data-del]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.templates.splice(Number(btn.dataset.del), 1);
+            this.saveTemplates();
+            this.renderTemplates();
+          });
+        });
+      }
+
+      cashOut() {
+        if (this.state !== 'ACTIVE' && this.state !== 'DRAWING' && this.state !== 'PREVIEW') return;
+        const payout = this.bet * this.multiplier;
+        this.balance += payout;
+        this.audio.setEngineThrust(false, 0);
+        this.audio.playCashout();
+        this.setState('CASHED_OUT');
+        this.showEndModal(true, payout);
+        this.updateHUD();
+      }
+
+      triggerLoss(reason) {
+        this.audio.setEngineThrust(false, 0);
+        this.audio.playCollision();
+        this.world.triggerTremor(1.1);
+        this.flashScreen('rgba(239, 68, 68, 0.55)');
+        for (let i = 0; i < 26; i++) this.world.spawnBubble(this.world.subGroup.position, 2.2);
+        this.setState('LOST');
+        this.showEndModal(false, 0, reason);
+        this.updateHUD();
+      }
+
+      showEndModal(won, payout, reason = '') {
+        const badge = document.getElementById('end-badge');
+        const title = document.getElementById('end-title');
+        const sub = document.getElementById('end-subtitle');
+        if (won) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-widest uppercase mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+          badge.textContent = 'SURFACED';
+          title.textContent = 'EXPEDITION SECURED';
+          sub.textContent = 'Your haul has been credited to your demo balance.';
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-widest uppercase mb-2 bg-rose-500/20 text-rose-300 border border-rose-400/40';
+          badge.textContent = 'SIGNAL LOST';
+          title.textContent = 'LOST CONTACT';
+          sub.textContent = reason || 'Hull breach in the trench.';
+        }
+        document.getElementById('end-distance').textContent = `${Math.floor(this.distance)}m`;
+        document.getElementById('end-depth').textContent = `${Math.floor(this.maxDepth)}m`;
+        document.getElementById('end-multiplier').textContent = `${this.multiplier.toFixed(2)}x`;
+        document.getElementById('end-payout-label').textContent = won ? 'Payout' : 'Lost Bet';
+        document.getElementById('end-payout').textContent = won ? payout.toFixed(2) : this.bet.toFixed(2);
+      }
+
+      flashScreen(color) {
+        const el = document.getElementById('flash-layer');
+        el.style.background = color;
+        el.style.opacity = '1';
+        setTimeout(() => { el.style.opacity = '0'; }, 180);
+      }
+
+      showToast(msg) {
+        const el = document.getElementById('toast-banner');
+        document.getElementById('toast-text').textContent = msg;
+        el.classList.remove('opacity-0', '-translate-y-2');
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => {
+          el.classList.add('opacity-0', '-translate-y-2');
+        }, 2400);
+      }
+
+      updateHUD() {
+        const betVal = Math.max(1, parseFloat(document.getElementById('input-bet').value) || this.bet);
+        document.getElementById('hud-multiplier').textContent = `${this.multiplier.toFixed(2)}x`;
+        document.getElementById('hud-depth').textContent = `${Math.floor(this.depth)}m`;
+        document.getElementById('hud-distance').textContent = `${Math.floor(this.distance)}m`;
+        document.getElementById('hud-balance').textContent = this.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        document.getElementById('hud-payout').textContent = (betVal * this.multiplier).toFixed(2);
+        document.getElementById('start-balance').textContent = this.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        document.getElementById('start-bet').textContent = betVal.toFixed(2);
+        document.getElementById('zone-label').textContent = getZoneForDepth(this.depth).name;
+      }
+
+      stepSimulation(dt) {
+        const isMoving = this.state === 'ACTIVE' && this.routeIndex < this.route.length;
+        if (isMoving) {
+          const target = this.route[this.routeIndex];
+          const subPos = this.world.subGroup.position;
+          const toTarget = new THREE.Vector3().subVectors(target, subPos);
+          const dist = toTarget.length();
+
+          if (dist < 1.35) {
+            this.routeIndex++;
+          } else {
+            toTarget.normalize();
+            const cfg = RISK_CONFIGS[this.risk] || RISK_CONFIGS.MEDIUM;
+            const speed = 13.5 * (0.85 + Math.min(0.6, this.multiplier * 0.06));
+            const step = toTarget.multiplyScalar(speed * dt);
+            subPos.add(step);
+
+            // Smooth rotation & turn tilt
+            const desiredYaw = Math.atan2(-toTarget.x, -toTarget.z);
+            const diff = Math.atan2(Math.sin(desiredYaw - this.world.subGroup.rotation.y), Math.cos(desiredYaw - this.world.subGroup.rotation.y));
+            this.world.subGroup.rotation.y += diff * Math.min(1, dt * 8);
+            this.world.subGroup.rotation.z = THREE.MathUtils.lerp(this.world.subGroup.rotation.z, -diff * 0.42, dt * 6);
+
+            const meters = step.length() * 4.5;
+            this.distance += meters;
+            this.depth = Math.max(0, (12 - subPos.z) * 5.2);
+            this.maxDepth = Math.max(this.maxDepth, this.depth);
+            this.multiplier += meters * cfg.multRate;
+
+            if (this.distance >= this.milestoneStep) {
+              this.milestoneStep += 100;
+              this.audio.playMilestone();
+              this.world.spawnSonarWave();
+              this.world.triggerTremor(0.25);
+              this.showToast(`Milestone ${this.multiplier.toFixed(2)}x`);
+            }
+
+            // Rock collision
+            for (const r of this.world.rocks) {
+              if (Math.hypot(subPos.x - r.x, subPos.z - r.z) < r.radius + 0.95) {
+                this.triggerLoss('Collided with jagged trench rock.');
+                return;
+              }
+            }
+
+            // Hazard collision
+            for (const h of this.world.hazards) {
+              if (Math.hypot(subPos.x - h.x, subPos.z - h.z) < h.radius + 0.9) {
+                this.triggerLoss(`Impact with ${h.type.toLowerCase()} hazard.`);
+                return;
+              }
+            }
+          }
+          this.updateHUD();
+        } else {
+          this.world.subGroup.rotation.z = THREE.MathUtils.lerp(this.world.subGroup.rotation.z, 0, dt * 5);
+        }
+
+        // Periodic atmospheric sonar
+        this.sonarTimer -= dt;
+        if (this.sonarTimer <= 0) {
+          this.sonarTimer = 5.2;
+          this.world.spawnSonarWave();
+          if (this.state === 'ACTIVE') this.audio.playSonar();
+        }
+
+        this.world.update(dt, this.elapsed, this.depth, this.state, isMoving);
+      }
+
+      drawOverlay() {
+        const ctx = this.ctx;
+        const w = this.overlayCanvas.width;
+        const h = this.overlayCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        if (this.route.length > 1) {
+          const pts = this.route.map(v => this.world.worldToScreen(v));
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = this.state === 'PREVIEW' ? 'rgba(56, 189, 248, 0.7)' : 'rgba(34, 211, 238, 0.92)';
+          ctx.lineWidth = 4;
+          ctx.shadowColor = '#22d3ee';
+          ctx.shadowBlur = 16;
+          ctx.stroke();
+
+          // Animated directional arrows along route
+          ctx.shadowBlur = 0;
+          const offset = (this.elapsed * 48) % 36;
+          for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+            if (segLen < 12) continue;
+            const angle = Math.atan2(b.y - a.y, b.x - a.x);
+            for (let d = offset; d < segLen; d += 36) {
+              const t = d / segLen;
+              const px = a.x + (b.x - a.x) * t;
+              const py = a.y + (b.y - a.y) * t;
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(angle);
+              ctx.fillStyle = '#e0f2fe';
+              ctx.beginPath();
+              ctx.moveTo(6, 0);
+              ctx.lineTo(-4, -3.5);
+              ctx.lineTo(-4, 3.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // Pulsing sonar endpoint marker
+          const end = pts[pts.length - 1];
+          const pulse = 8 + Math.sin(this.elapsed * 6) * 4;
+          ctx.beginPath();
+          ctx.arc(end.x, end.y, pulse, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      loop(now) {
+        const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+        this.lastFrame = now;
+        this.elapsed += dt;
+
+        this.stepSimulation(dt);
+        this.drawOverlay();
+        requestAnimationFrame((t) => this.loop(t));
+      }
+
+      resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.overlayCanvas.width = window.innerWidth * dpr;
+        this.overlayCanvas.height = window.innerHeight * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.world.resize();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      new AbyssGame();
+    });
+  </script>
+</body>
+</html>
